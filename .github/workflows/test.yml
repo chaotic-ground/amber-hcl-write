@@ -30,8 +30,16 @@ jobs:
         with:
           amber-version: ${{ steps.version.outputs.amber }}
 
+      # The tests read back what they write with amber-hcl-read, a dev-dependency. Jura v0.1.0
+      # has no release archives yet, so it is built from its tag.
+      - name: Install Jura and the dev-dependencies
+        run: |
+          cargo install --locked --git https://github.com/chaotic-ground/jura --tag v0.1.0
+          jura install --locked
+
       - name: Check every Amber file compiles
         run: git ls-files -z '*.ab' | xargs -0 -r -n1 amber check
 
+      # Each file on its own: tests/ also holds Jura's links to packages and their tests.
       - name: Run the tests
         run: git ls-files -z 'tests/*.ab' | xargs -0 -r -n1 amber test

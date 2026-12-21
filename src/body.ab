@@ -1,0 +1,67 @@
+import { text_contains, slice } from "std/text"
+import { hcl_string, join_with, indent } from "./values.ab"
+
+// The name of a one-line attribute item, or "" for blocks and multi-line items.
+fun attribute_name(item: Text): Text {
+    if text_contains(item, "\n") {
+        return ""
+    }
+    return trust $ printf '%s' "{item}" | LC_ALL=C awk 'match(\$0, /^[A-Za-z_][A-Za-z0-9_-]* = /) \{ print substr(\$0, 1, RLENGTH - 3) }' $
+}
+
+/// Joins attributes and blocks into a body, one per line, lining up the `=` of consecutive
+/// one-line attributes as `tofu fmt` does. A multi-line item ends the run.
+pub fun hcl_body(items: [Text]): Text {
+    let names = [Text]
+    for item in items {
+        names += [attribute_name(item)]
+    }
+    let out = [Text]
+    let i = 0
+    loop {
+        if i >= len(items) {
+            break
+        }
+        if names[i] == "" {
+            out += [items[i]]
+            i += 1
+            continue
+        }
+        let end = i
+        let width = 0
+        loop {
+            if end >= len(items) {
+                break
+            }
+            if names[end] == "" {
+                break
+            }
+            if len(names[end]) > width {
+                width = len(names[end])
+            }
+            end += 1
+        }
+        loop {
+            if i >= end {
+                break
+            }
+            const pad = trust $ printf '%*s' "{width - len(names[i])}" '' $
+            out += ["{names[i]}{pad}{slice(items[i], len(names[i]))}"]
+            i += 1
+        }
+    }
+    return join_with(out, "\n")
+}
+
+/// Returns a block of `kind` with `labels` (quoted for you) around `body`, indented by two
+/// spaces per level. An empty body gives `kind "label" \{}` on one line.
+pub fun hcl_block(kind: Text, labels: [Text], body: Text): Text {
+    let head = kind
+    for label in labels {
+        head += " {hcl_string(label)}"
+    }
+    if body == "" {
+        return "{head} \{}"
+    }
+    return "{head} \{\n{indent(body)}\n}"
+}

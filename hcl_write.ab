@@ -1,1 +1,2 @@
 pub import { hcl_string, hcl_key, hcl_list, hcl_list_lines, hcl_object, hcl_attribute } from "./src/values.ab"
+pub import { hcl_body, hcl_block } from "./src/body.ab"

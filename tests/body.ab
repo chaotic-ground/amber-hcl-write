@@ -1,0 +1,43 @@
+import { assert, assert_eq } from "std/test"
+import { hcl_string, hcl_list_lines, hcl_attribute, hcl_body, hcl_block } from "../hcl_write.ab"
+import { hcl_parse, hcl_get, hcl_values, hcl_source } from "github.com/chaotic-ground/amber-hcl-read/hcl_read.ab"
+
+const lock_block = "provider \"registry.opentofu.org/hashicorp/http\" \{
+  version     = \"3.4.5\"
+  constraints = \"~> 3.4\"
+  hashes = [
+    \"h1:abc=\",
+    \"zh:0123\",
+  ]
+}"
+
+fun provider(): Text {
+    const hashes = hcl_list_lines([hcl_string("h1:abc="), hcl_string("zh:0123")])
+    const body = hcl_body([
+        hcl_attribute("version", hcl_string("3.4.5")),
+        hcl_attribute("constraints", hcl_string("~> 3.4")),
+        hcl_attribute("hashes", hashes),
+    ])
+    return hcl_block("provider", ["registry.opentofu.org/hashicorp/http"], body)
+}
+
+test "hcl_body lines up runs of one-line attributes" {
+    assert_eq(hcl_body(["a = 1", "long = 2", "", "bb = 3", "nested \{}", "c = 4"]), "a    = 1\nlong = 2\n\nbb = 3\nnested \{}\nc = 4")?
+}
+
+test "hcl_block writes a lock file block as tofu does" {
+    assert_eq(provider(), lock_block)?
+    assert_eq(hcl_block("locals", [Text], ""), "locals \{}")?
+    assert_eq(hcl_block("a", ["x", "y z"], hcl_block("b", [Text], "k = 1")), "a \"x\" \"y z\" \{\n  b \{\n    k = 1\n  }\n}")?
+    assert_eq(hcl_block("a", [Text], "x = 1\n\ny = 2"), "a \{\n  x = 1\n\n  y = 2\n}")?
+}
+
+test "amber-hcl-read reads back what is written" {
+    const text = "{provider()}\n{hcl_attribute("s", hcl_string("q\"\\\n$\{x}\t"))}\n"
+    const index = trust hcl_parse(text)
+    const block = ".provider[\"registry.opentofu.org/hashicorp/http\"]"
+    assert_eq(trust hcl_get(index, "{block}.version"), "3.4.5")?
+    assert_eq(trust hcl_values(index, "{block}.hashes"), ["h1:abc=", "zh:0123"])?
+    assert_eq(trust hcl_source(text, index, block), lock_block)?
+    assert_eq(trust hcl_get(index, ".s"), "q\"\\\n$\{x}\t")?
+}
