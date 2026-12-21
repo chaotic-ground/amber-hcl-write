@@ -1,0 +1,31 @@
+import { assert, assert_eq } from "std/test"
+import { hcl_string, hcl_key, hcl_list, hcl_list_lines, hcl_object, hcl_attribute } from "../hcl_write.ab"
+
+test "hcl_string escapes what HCL needs" {
+    assert_eq(hcl_string("plain"), "\"plain\"")?
+    assert_eq(hcl_string(""), "\"\"")?
+    assert_eq(hcl_string("a\"b\\c\nd\te\r"), "\"a\\\"b\\\\c\\nd\\te\\r\"")?
+    assert_eq(hcl_string("$\{x} %\{y} $ %"), "\"$$\{x} %%\{y} $ %\"")?
+}
+
+test "hcl_key quotes keys that are not identifiers" {
+    assert_eq(hcl_key("name"), "name")?
+    assert_eq(hcl_key("with-dash_1"), "with-dash_1")?
+    assert_eq(hcl_key("a b"), "\"a b\"")?
+    assert_eq(hcl_key("1st"), "\"1st\"")?
+}
+
+test "lists and objects" {
+    assert_eq(hcl_list([Text]), "[]")?
+    assert_eq(hcl_list(["1", "\"two\""]), "[1, \"two\"]")?
+    assert_eq(hcl_list_lines([Text]), "[]")?
+    assert_eq(hcl_list_lines(["1", "2"]), "[\n  1,\n  2,\n]")?
+    assert_eq(trust hcl_object([Text], [Text]), "\{}")?
+    assert_eq(trust hcl_object(["a", "b c"], ["1", "true"]), "\{ a = 1, \"b c\" = true }")?
+    let failed_as_expected = false
+    hcl_object(["a"], [Text]) failed {
+        failed_as_expected = true
+    }
+    assert(failed_as_expected)?
+    assert_eq(hcl_attribute("a", "1"), "a = 1")?
+}
