@@ -1,0 +1,83 @@
+import { replace } from "std/text"
+
+// std/text's join uses only the first character of the separator.
+pub fun join_with(items: [Text], sep: Text): Text {
+    let out = ""
+    for i, item in items {
+        if i > 0 {
+            out += sep
+        }
+        out += item
+    }
+    return out
+}
+
+/// Returns `text` as an HCL string literal, quotes included, with `\`, `"`, newlines, tabs,
+/// carriage returns and the template openers `${` and `%{` escaped.
+pub fun hcl_string(text: Text): Text {
+    let out = replace(text, "\\", "\\\\")
+    out = replace(out, "\"", "\\\"")
+    out = replace(out, "\n", "\\n")
+    out = replace(out, "\r", "\\r")
+    out = replace(out, "\t", "\\t")
+    out = replace(out, "$\{", "$$\{")
+    out = replace(out, "%\{", "%%\{")
+    return "\"{out}\""
+}
+
+fun is_identifier(name: Text): Bool {
+    const kept = trust $ printf '%s' "{name}" | LC_ALL=C awk '/^[A-Za-z_][A-Za-z0-9_-]*\$/ \{ print "y" }' $
+    return kept == "y"
+}
+
+/// Returns `name` as an object key: as it is if it is an identifier, else quoted.
+pub fun hcl_key(name: Text): Text {
+    if is_identifier(name) {
+        return name
+    }
+    return hcl_string(name)
+}
+
+// Indents each non-empty line of `text` by two spaces; awk keeps the blank lines.
+pub fun indent(text: Text): Text {
+    return trust $ printf '%s\n' "{text}" | awk '\{ print (\$0 == "" ? "" : "  " \$0) }' $
+}
+
+/// Returns a one-line list of `items`, each already HCL, such as `["a", "b"]`.
+pub fun hcl_list(items: [Text]): Text {
+    return "[{join_with(items, ", ")}]"
+}
+
+/// Returns a list of `items` with one item per line and a trailing comma, as tofu writes
+/// `hashes` in a lock file. An empty list is `[]`.
+pub fun hcl_list_lines(items: [Text]): Text {
+    if len(items) == 0 {
+        return "[]"
+    }
+    let out = "["
+    for item in items {
+        out += "\n" + indent("{item},")
+    }
+    return out + "\n]"
+}
+
+/// Returns a one-line object of `keys` paired with `values` (already HCL), such as
+/// `\{ a = 1, "b c" = 2 }`. Fails if the lengths differ.
+pub fun hcl_object(keys: [Text], values: [Text]): Text? {
+    if len(keys) != len(values) {
+        fail 1
+    }
+    if len(keys) == 0 {
+        return "\{}"
+    }
+    let pairs = [Text]
+    for i, key in keys {
+        pairs += ["{hcl_key(key)} = {values[i]}"]
+    }
+    return "\{ {join_with(pairs, ", ")} }"
+}
+
+/// Returns the attribute `name = value`, with `value` already HCL.
+pub fun hcl_attribute(name: Text, value: Text): Text {
+    return "{name} = {value}"
+}
