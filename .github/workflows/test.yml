@@ -37,6 +37,9 @@ jobs:
           cargo install --locked --git https://github.com/chaotic-ground/jura --tag v0.1.0
           jura install --locked
 
+      - name: Check the README's function list matches the doc comments
+        run: scripts/docs.sh && git diff --exit-code README.md
+
       - name: Check every Amber file compiles
         run: git ls-files -z '*.ab' | xargs -0 -r -n1 amber check
 
