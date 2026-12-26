@@ -1,3 +1,8 @@
+import {
+  id = "amber-hcl-write:30398052"
+  to = github_repository_ruleset.default
+}
+
 resource "github_repository_ruleset" "default" {
   name        = "default"
   repository  = github_repository.this.name
